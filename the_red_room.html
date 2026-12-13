@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE RED ROOM</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090607;color:#f5eeee;font-family:Arial,sans-serif}
+button,input,select{font:inherit}
+button{background:#8e101b;color:white;border:1px solid #c52b38;border-radius:9px;padding:12px 16px;margin:5px;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select{background:#211518;color:white;border:1px solid #71313a;border-radius:8px;padding:12px;width:100%;margin:6px 0}
+h1,h2,h3{color:#ed3948}
+h1{letter-spacing:5px;text-shadow:0 0 15px #b51b2a}
+.screen{display:none;max-width:850px;margin:auto;padding:22px}
+.screen.active{display:block}
+.panel{background:#160e11;border:1px solid #54202a;border-radius:14px;padding:18px;margin:14px 0}
+.center{text-align:center}
+.muted{color:#b9a6aa;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.card{display:inline-flex;align-items:center;justify-content:center;width:55px;height:78px;margin:5px;background:#f5eeee;color:#171015;border:2px solid #c7b9bb;border-radius:9px;font-size:23px;font-weight:bold;cursor:pointer}
+.card.red{color:#bd1427}
+.card.selected{outline:4px solid #e63b4c;transform:translateY(-7px)}
+.opponent{display:inline-block;background:#24151a;border:1px solid #70313b;padding:12px;border-radius:10px;margin:5px;min-width:110px}
+.opponent.dead{opacity:.45;border-color:#555}
+.big{font-size:24px;color:#ff5361}
+.timer{font-size:32px;font-weight:bold;color:#ff5361}
+.timer.warning{color:#ffb347}
+#message{min-height:42px;color:#f2b5bb}
+#announcement{background:#321016;border:1px solid #d52d40;color:#ff9ba5;padding:15px;border-radius:10px;text-align:center;font-weight:bold;margin:12px 0;display:none}
+hr{border:0;border-top:1px solid #49212a;margin:18px 0}
+.smallbtn{padding:7px 10px;font-size:13px}
+.dead-label{color:#aaa;font-size:12px}
+</style>
+</head>
+<body>
+
+<section id="home" class="screen active center">
+<h1>THE RED ROOM</h1>
+<p class="muted">Trust nobody. Believe nothing.</p>
+<div class="panel">
+<h2>MAIN MENU</h2>
+<button onclick="showScreen('lobby')">PLAY</button>
+<button onclick="showScreen('friends')">FRIENDS</button>
+<button onclick="showScreen('settings')">SETTINGS</button>
+</div>
+<p class="muted">Prototype version</p>
+</section>
+
+<section id="lobby" class="screen">
+<h2>CREATE A TABLE</h2>
+<div class="panel">
+<label>Table privacy</label>
+<select id="privacy" onchange="updatePrivacy()">
+<option value="public">Public — anyone can join</option>
+<option value="private">Private — password or invites</option>
+</select>
+<label>Number of players</label>
+<select id="playerCount">
+<option value="2">2 players</option>
+<option value="3">3 players</option>
+<option value="4" selected>4 players</option>
+<option value="5">5 players</option>
+<option value="6">6 players</option>
+<option value="7">7 players</option>
+<option value="8">8 players</option>
+</select>
+<div id="passwordArea" style="display:none">
+<p>Your private room password will be generated automatically.</p>
+<button onclick="generatePassword()">GENERATE PASSWORD</button>
+<p id="generatedPassword" class="big"></p>
+<button onclick="copyPassword()">COPY PASSWORD</button>
+</div>
+<button onclick="createLobby()">CREATE TABLE</button>
+<button onclick="showScreen('home')">BACK</button>
+</div>
+<div class="panel">
+<h3>Join a private table</h3>
+<input id="joinPassword" placeholder="Enter room password">
+<button onclick="joinPrivateLobby()">JOIN</button>
+<p class="muted">Online room joining requires a multiplayer server.</p>
+</div>
+</section>
+
+<section id="room" class="screen">
+<h2>YOUR TABLE</h2>
+<div class="panel">
+<p>Room type: <strong id="roomPrivacy"></strong></p>
+<p>Room password: <strong id="roomPassword"></strong></p>
+<p>Players: <strong id="roomCount"></strong></p>
+<div id="roomFriendList"></div>
+<button onclick="inviteRoomFriends()">INVITE FRIENDS</button>
+<button onclick="startMatch()">START MATCH</button>
+<button onclick="showScreen('lobby')">BACK</button>
+</div>
+</section>
+
+<section id="game" class="screen">
+<div class="row">
+<strong>THE RED ROOM</strong>
+<div style="text-align:right">Round <span id="roundNumber">1</span></div>
+</div>
+<div id="announcement"></div>
+<div class="panel center">
+<p class="muted">ROUND DECLARATION</p>
+<div class="big" id="declaration">—</div>
+<p class="muted">CURRENT TURN</p>
+<div class="big" id="currentTurn">—</div>
+<div id="countdown" class="timer">15</div>
+<p class="muted">SECONDS REMAINING</p>
+</div>
+<div class="panel center">
+<h3>PLAYERS AT THE TABLE</h3>
+<div id="opponents"></div>
+<p id="aliveCount" class="muted"></p>
+</div>
+<div class="panel center">
+<h3>LAST PLAY</h3>
+<div id="playedCards">No cards played yet.</div>
+<p id="lastDeclaration" class="muted"></p>
+</div>
+<div class="panel">
+<h3>YOUR HAND</h3>
+<p class="muted">Select as many cards as you want, then play them face down.</p>
+<div id="hand"></div>
+<p id="selectedCount" class="muted">0 cards selected</p>
+<button id="playButton" onclick="playCards()">PLAY SELECTED CARDS</button>
+</div>
+<div class="panel">
+<h3>YOUR ACTIONS</h3>
+<p id="message">Waiting for your turn.</p>
+<button id="challengeButton" onclick="challenge()" disabled>CHALLENGE LAST PLAY</button>
+<button onclick="leaveGame()">LEAVE TABLE</button>
+</div>
+<div class="panel" id="spectatorPanel" style="display:none">
+<h3>YOU ARE ELIMINATED</h3>
+<p>You are now spectating the remaining players.</p>
+<p class="muted">You cannot play or challenge until the next round.</p>
+</div>
+</section>
+
+<section id="penalty" class="screen center">
+<h2>THE RED ROOM</h2>
+<div class="panel">
+<h2 id="penaltyTitle">PLAYER ELIMINATED</h2>
+<p id="penaltyText"></p>
+<div class="big" id="penaltyResult"></div>
+<p id="restartMessage" class="muted"></p>
+<button onclick="beginNextRound()">START NEXT ROUND</button>
+</div>
+</section>
+
+<section id="friends" class="screen">
+<h2>FRIENDS</h2>
+<div class="panel">
+<h3>Your username</h3>
+<p id="currentUsername" class="big"></p>
+<h3>Add a friend</h3>
+<input id="friendUsername" placeholder="Enter their username">
+<button onclick="sendFriendRequest()">SEND FRIEND REQUEST</button>
+<button onclick="inviteByText()">INVITE BY SMS / TEXT</button>
+</div>
+<div class="panel">
+<h3>Your friends</h3>
+<div id="friendList"></div>
+</div>
+<div class="panel">
+<h3>Friend requests</h3>
+<div id="requestList"></div>
+</div>
+<button onclick="showScreen('home')">BACK</button>
+</section>
+
+<section id="settings" class="screen">
+<h2>SETTINGS</h2>
+<div class="panel">
+<label>Change username</label>
+<input id="newUsername" placeholder="New username">
+<button onclick="changeUsername()">SAVE USERNAME</button>
+<hr>
+<label>Elimination announcement name</label>
+<select id="announcementNameSetting" onchange="saveAnnouncementSetting()">
+<option value="you">Say "YOU"</option>
+<option value="username">Say my username</option>
+</select>
+<p class="muted">Choose how your own elimination announcement appears. Other players' names always appear as their usernames.</p>
+<hr>
+<label>Sound effects</label>
+<select id="soundSetting"><option>On</option><option>Off</option></select>
+<label>Music</label>
+<select id="musicSetting"><option>On</option><option>Off</option></select>
+<label>Screen shake</label>
+<select id="shakeSetting"><option>On</option><option>Off</option></select>
+</div>
+<button onclick="showScreen('home')">BACK</button>
+</section>
+
+<script>
+let username=localStorage.getItem("rr_username")||"Player";
+let friends=JSON.parse(localStorage.getItem("rr_friends")||"[]");
+let requests=JSON.parse(localStorage.getItem("rr_requests")||"[]");
+let announcementName=localStorage.getItem("rr_announcement_name")||"you";
+
+let currentLobby=null;
+let roomPlayers=[];
+let hand=[];
+let selected=[];
+let deck=[];
+let declaration="";
+let lastPlay=null;
+let roundNumber=1;
+let roundFinished=false;
+let gameActive=false;
+let countdownTimer=null;
+let botTimer=null;
+let restartTimer=null;
+let announcementTimer=null;
+let secondsRemaining=15;
+let currentPlayerIndex=0;
+
+const declarations=["Ace","King","Queen","Jack"];
+const suits=["♥","♦","♣","♠"];
+const values=["A","K","Q","J"];
+const CARDS_PER_PLAYER=6;
+const COPIES_OF_DECK=3;
+const TURN_SECONDS=15;
+
+const botNames=[
+ "ShadowX","CrimsonAce","NightWolf","DeadSilence",
+ "GhostFace","RedVenom","SilentKiller","DarkReaper"
+];
+
+function showScreen(id){
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+}
+
+function saveAnnouncementSetting(){
+ announcementName=document.getElementById("announcementNameSetting").value;
+ localStorage.setItem("rr_announcement_name",announcementName);
+}
+
+/* ANNOUNCEMENT: 4 SECONDS, WITH USER'S SETTING */
+function announceElimination(player,reason){
+ const box=document.getElementById("announcement");
+ clearTimeout(announcementTimer);
+
+ const displayName=player.isUser&&announcementName==="you"
+  ?"YOU":player.name;
+
+ const pronoun=player.isUser&&announcementName==="you"?"You":"They";
+
+ box.textContent=displayName+" "+reason+
+  " and have been eliminated. "+pronoun+" are now spectating.";
+
+ box.style.display="block";
+
+ announcementTimer=setTimeout(()=>{
+  box.style.display="none";
+ },4000);
+}
+
+function updatePrivacy(){
+ document.getElementById("passwordArea").style.display=
+ document.getElementById("privacy").value==="private"?"block":"none";
+}
+
+function generatePassword(){
+ const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+ let pass="";
+ for(let i=0;i<6;i++)pass+=chars[Math.floor(Math.random()*chars.length)];
+ document.getElementById("generatedPassword").textContent=pass;
+}
+
+function copyPassword(){
+ const pass=document.getElementById("generatedPassword").textContent;
+ if(!pass){alert("Generate a password first.");return;}
+ if(navigator.clipboard?.writeText){
+  navigator.clipboard.writeText(pass).then(()=>alert("Password copied!"))
+  .catch(()=>alert("Your password is: "+pass));
+ }else alert("Your password is: "+pass);
+}
+
+function createLobby(){
+ const privacy=document.getElementById("privacy").value;
+ const count=Number(document.getElementById("playerCount").value);
+ let password="";
+ if(privacy==="private"){
+  password=document.getElementById("generatedPassword").textContent;
+  if(!password){
+   generatePassword();
+   password=document.getElementById("generatedPassword").textContent;
+  }
+ }
+ currentLobby={privacy,password,playerCount:count};
+ showRoom();
+}
+
+function showRoom(){
+ document.getElementById("roomPrivacy").textContent=currentLobby.privacy.toUpperCase();
+ document.getElementById("roomPassword").textContent=currentLobby.password||"None — public room";
+ document.getElementById("roomCount").textContent=currentLobby.playerCount;
+ renderLobbyFriends();
+ showScreen("room");
+}
+
+function renderLobbyFriends(){
+ const area=document.getElementById("roomFriendList");
+ area.innerHTML=friends.length
+ ?friends.map(f=>"<p>"+escapeHTML(f)+"</p>").join("")
+ :"<p class='muted'>Add friends to invite them here.</p>";
+}
+
+function inviteRoomFriends(){
+ alert(friends.length?
+ "Invitations are simulated in this prototype. Real invitations need online multiplayer."
+ :"You don't have any friends added yet.");
+}
+
+function joinPrivateLobby(){
+ const pass=document.getElementById("joinPassword").value.trim();
+ if(!pass){alert("Enter a room password.");return;}
+ alert("Joining another player's room requires online multiplayer.");
+}
+
+function createDeck(){
+ const cards=[];
+ for(let copy=0;copy<COPIES_OF_DECK;copy++){
+  suits.forEach(suit=>{
+   values.forEach(value=>{
+    cards.push({value,suit,label:value+suit,wild:false});
+   });
+  });
+  for(let i=0;i<4;i++){
+   cards.push({value:"Joker",suit:"",label:"★",wild:true});
+  }
+ }
+ return cards;
+}
+
+function shuffleDeck(cards){
+ for(let i=cards.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [cards[i],cards[j]]=[cards[j],cards[i]];
+ }
+ return cards;
+}
+
+function dealFreshHands(){
+ deck=shuffleDeck(createDeck());
+ roomPlayers.forEach(player=>{
+  player.hand=[];
+  player.alive=true;
+  player.eliminated=false;
+  player.spectating=false;
+ });
+ for(let n=0;n<CARDS_PER_PLAYER;n++){
+  roomPlayers.forEach(player=>{
+   if(deck.length)player.hand.push(deck.pop());
+  });
+ }
+ hand=roomPlayers[0].hand;
+ selected=[];
+}
+
+function startMatch(){
+ clearTimeout(restartTimer);
+ if(!currentLobby){
+  currentLobby={privacy:"public",password:"",playerCount:4};
+ }
+ roomPlayers=[{
+  name:username,isUser:true,hand:[],
+  alive:true,eliminated:false,spectating:false
+ }];
+ const availableNames=shuffleDeck([...botNames]);
+ for(let i=1;i<currentLobby.playerCount;i++){
+  roomPlayers.push({
+   name:availableNames[i-1],isUser:false,hand:[],
+   alive:true,eliminated:false,spectating:false
+  });
+ }
+ roundNumber=1;
+ startNewRound();
+}
+
+function startNewRound(){
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+ clearTimeout(restartTimer);
+ clearTimeout(announcementTimer);
+ roundFinished=false;
+ gameActive=true;
+ lastPlay=null;
+ currentPlayerIndex=0;
+ declaration=declarations[Math.floor(Math.random()*declarations.length)];
+ dealFreshHands();
+
+ document.getElementById("roundNumber").textContent=roundNumber;
+ document.getElementById("declaration").textContent=declaration.toUpperCase();
+ document.getElementById("playedCards").textContent="No cards played yet.";
+ document.getElementById("lastDeclaration").textContent="";
+ document.getElementById("message").textContent="A new round has started. Everyone is alive again.";
+ document.getElementById("spectatorPanel").style.display="none";
+ document.getElementById("announcement").style.display="none";
+ renderHand();
+ renderOpponents();
+ updateAliveCount();
+ showScreen("game");
+ startTurn();
+}
+
+function alivePlayers(){
+ return roomPlayers.filter(player=>player.alive);
+}
+
+function startTurn(){
+ if(!gameActive||roundFinished)return;
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+ if(alivePlayers().length<=1){finishRound();return;}
+
+ let attempts=0;
+ while(!roomPlayers[currentPlayerIndex].alive&&attempts<roomPlayers.length){
+  currentPlayerIndex=(currentPlayerIndex+1)%roomPlayers.length;
+  attempts++;
+ }
+ const player=roomPlayers[currentPlayerIndex];
+ if(!player||!player.alive){finishRound();return;}
+ if(player.hand.length===0){
+  eliminatePlayer(currentPlayerIndex,"ran out of cards");
+  return;
+ }
+
+ secondsRemaining=TURN_SECONDS;
+ document.getElementById("currentTurn").textContent=player.isUser?"YOU":player.name;
+ document.getElementById("countdown").textContent=secondsRemaining;
+ document.getElementById("countdown").classList.remove("warning");
+
+ const isUser=player.isUser&&player.alive;
+ document.getElementById("playButton").disabled=!isUser;
+ document.getElementById("challengeButton").disabled=
+  !isUser||!lastPlay||lastPlay.playerIndex===currentPlayerIndex;
+
+ if(isUser){
+  document.getElementById("message").textContent="Your turn! Select your cards or challenge the last play.";
+  renderHand();
+ }else{
+  document.getElementById("message").textContent=player.name+" is taking their turn.";
+  botTimer=setTimeout(()=>{
+   if(gameActive&&!roundFinished&&currentPlayerIndex!==0)botPlay();
+  },2500);
+ }
+
+ countdownTimer=setInterval(()=>{
+  if(!gameActive||roundFinished)return;
+  secondsRemaining--;
+  document.getElementById("countdown").textContent=secondsRemaining;
+  if(secondsRemaining<=5)document.getElementById("countdown").classList.add("warning");
+  if(secondsRemaining<=0){
+   clearInterval(countdownTimer);
+   clearTimeout(botTimer);
+   autoPlayRandomCard();
+  }
+ },1000);
+
+ renderOpponents();
+ updateAliveCount();
+}
+
+function toggleCard(index){
+ if(!gameActive||roundFinished||currentPlayerIndex!==0)return;
+ if(!roomPlayers[0].alive)return;
+ if(selected.includes(index))selected=selected.filter(i=>i!==index);
+ else selected.push(index);
+ renderHand();
+}
+
+function renderHand(){
+ const area=document.getElementById("hand");
+ area.innerHTML="";
+ if(!roomPlayers.length||!roomPlayers[0].alive){
+  area.innerHTML="<p class='muted'>You are eliminated. You are spectating.</p>";
+  document.getElementById("selectedCount").textContent="Spectator mode";
+  return;
+ }
+ hand=roomPlayers[0].hand;
+ hand.forEach((card,index)=>{
+  const div=document.createElement("div");
+  div.className="card"+
+   ((card.suit==="♥"||card.suit==="♦")?" red":"")+
+   (selected.includes(index)?" selected":"");
+  div.textContent=card.wild?"★":card.label;
+  div.title=card.wild?"Wild Joker":card.value+" of "+card.suit;
+  div.onclick=()=>toggleCard(index);
+  area.appendChild(div);
+ });
+ document.getElementById("selectedCount").textContent=selected.length+" cards selected";
+}
+
+function checkDeclaration(cards,declared){
+ const letter={Ace:"A",King:"K",Queen:"Q",Jack:"J"}[declared];
+ return cards.every(card=>card.wild||card.value===letter);
+}
+
+function playCards(){
+ if(!gameActive||roundFinished||currentPlayerIndex!==0||!roomPlayers[0].alive)return;
+ if(!selected.length){alert("Select at least one card.");return;}
+ const cards=selected.map(index=>hand[index]);
+ submitPlay(0,cards,false);
+}
+
+function submitPlay(playerIndex,cards,automatic){
+ if(!gameActive||roundFinished)return;
+ const player=roomPlayers[playerIndex];
+ if(!player||!player.alive||!cards.length)return;
+ const truthful=checkDeclaration(cards,declaration);
+ const playedSet=new Set(cards);
+ player.hand=player.hand.filter(card=>!playedSet.has(card));
+ if(playerIndex===0){
+  hand=player.hand;
+  selected=[];
+  renderHand();
+ }
+ lastPlay={player:player.name,playerIndex,truthful,cards,declaration,automatic};
+ document.getElementById("playedCards").textContent=cards.length+" card(s) played face down.";
+ document.getElementById("lastDeclaration").textContent=
+  player.name+" declares: "+declaration+(automatic?" (automatic play)":"");
+ document.getElementById("message").textContent=player.name+" played "+cards.length+" card(s).";
+ renderHand();
+ renderOpponents();
+ if(player.hand.length===0){
+  eliminatePlayer(playerIndex,"ran out of cards");
+  return;
+ }
+ moveToNextPlayer();
+}
+
+function autoPlayRandomCard(){
+ if(!gameActive||roundFinished)return;
+ const player=roomPlayers[currentPlayerIndex];
+ if(!player||!player.alive)return;
+ if(!player.hand.length){eliminatePlayer(currentPlayerIndex,"ran out of cards");return;}
+ const randomCard=player.hand[Math.floor(Math.random()*player.hand.length)];
+ document.getElementById("message").textContent=
+  player.name+" ran out of time. A random card was played automatically.";
+ submitPlay(currentPlayerIndex,[randomCard],true);
+}
+
+function botPlay(){
+ if(!gameActive||roundFinished||currentPlayerIndex===0)return;
+ const player=roomPlayers[currentPlayerIndex];
+ if(!player||!player.alive)return;
+ if(!player.hand.length){eliminatePlayer(currentPlayerIndex,"ran out of cards");return;}
+ const amount=Math.min(player.hand.length,1+Math.floor(Math.random()*3));
+ const cards=shuffleDeck([...player.hand]).slice(0,amount);
+ submitPlay(currentPlayerIndex,cards,false);
+}
+
+function moveToNextPlayer(){
+ if(!gameActive||roundFinished)return;
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+ currentPlayerIndex=(currentPlayerIndex+1)%roomPlayers.length;
+ startTurn();
+}
+
+function eliminatePlayer(playerIndex,reason){
+ if(roundFinished)return;
+ const player=roomPlayers[playerIndex];
+ if(!player||!player.alive)return;
+
+ player.alive=false;
+ player.eliminated=true;
+ player.spectating=true;
+ player.hand=[];
+
+ announceElimination(player,reason);
+ document.getElementById("message").textContent=
+  (player.isUser?"YOU":player.name)+" has been eliminated and is now spectating.";
+
+ if(lastPlay&&lastPlay.playerIndex===playerIndex)lastPlay=null;
+
+ if(player.isUser){
+  hand=[];
+  selected=[];
+  renderHand();
+  document.getElementById("spectatorPanel").style.display="block";
+  document.getElementById("playButton").disabled=true;
+  document.getElementById("challengeButton").disabled=true;
+ }
+
+ renderOpponents();
+ updateAliveCount();
+
+ if(alivePlayers().length<=1){finishRound();return;}
+ moveToNextPlayer();
+}
+
+function challenge(){
+ if(!gameActive||roundFinished||currentPlayerIndex!==0||!roomPlayers[0].alive)return;
+ if(!lastPlay){alert("There is no play to challenge.");return;}
+ if(lastPlay.playerIndex===0){alert("You cannot challenge your own play.");return;}
+
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+
+ const challengedPlayer=roomPlayers[lastPlay.playerIndex];
+ const challengedName=challengedPlayer.name;
+ const wasTruthful=lastPlay.truthful;
+ if(!challengedPlayer||!challengedPlayer.alive)return;
+ lastPlay=null;
+
+ if(!wasTruthful){
+  document.getElementById("penaltyTitle").textContent="BLUFF CAUGHT";
+  document.getElementById("penaltyText").textContent=
+   "YOU successfully caught "+challengedName+" bluffing.";
+  document.getElementById("penaltyResult").textContent=challengedName+" HAS BEEN ELIMINATED!";
+  eliminatePlayer(roomPlayers.indexOf(challengedPlayer),"was caught bluffing");
+ }else{
+  document.getElementById("penaltyTitle").textContent="WRONG CHALLENGE";
+  document.getElementById("penaltyText").textContent=
+   "YOU challenged "+challengedName+", but they were telling the truth.";
+  document.getElementById("penaltyResult").textContent="YOU HAVE BEEN ELIMINATED!";
+  eliminatePlayer(0,"made a wrong challenge against "+challengedName);
+ }
+}
+
+function finishRound(){
+ if(roundFinished)return;
+ roundFinished=true;
+ gameActive=false;
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+ const survivors=alivePlayers();
+ const winner=survivors.length?survivors[0]:null;
+ document.getElementById("penaltyTitle").textContent=winner?"LAST PLAYER STANDING":"ROUND OVER";
+ document.getElementById("penaltyText").textContent=
+  winner?(winner.isUser?"YOU are the last player alive!":winner.name+" is the last player alive!"):"There are no surviving players.";
+ document.getElementById("penaltyResult").textContent=
+  winner?(winner.isUser?"YOU WIN ROUND "+roundNumber:"WINNER: "+winner.name):"No winner";
+ document.getElementById("restartMessage").textContent=
+  "The next round will begin shortly. Everyone will be revived and receive six new cards.";
+ showScreen("penalty");
+ restartTimer=setTimeout(()=>{if(roundFinished)beginNextRound();},5000);
+}
+
+function beginNextRound(){
+ if(!roundFinished)return;
+ clearTimeout(restartTimer);
+ roundNumber++;
+ startNewRound();
+}
+
+function renderOpponents(){
+ const area=document.getElementById("opponents");
+ area.innerHTML="";
+ roomPlayers.forEach(player=>{
+  const div=document.createElement("div");
+  div.className="opponent"+(!player.alive?" dead":"");
+  const name=document.createElement("strong");
+  name.textContent=player.isUser?"YOU":player.name;
+  div.appendChild(name);
+  const status=document.createElement("div");
+  status.className="muted";
+  if(player.alive){
+   status.textContent=player.isUser?"You — "+player.hand.length+" cards":player.hand.length+" cards left";
+  }else{
+   status.className="dead-label";
+   status.textContent="ELIMINATED — SPECTATING";
+  }
+  div.appendChild(status);
+  area.appendChild(div);
+ });
+}
+
+function updateAliveCount(){
+ document.getElementById("aliveCount").textContent=alivePlayers().length+" players remaining";
+}
+
+function leaveGame(){
+ gameActive=false;
+ roundFinished=true;
+ clearInterval(countdownTimer);
+ clearTimeout(botTimer);
+ clearTimeout(restartTimer);
+ clearTimeout(announcementTimer);
+ showScreen("home");
+}
+
+function saveSocial(){
+ localStorage.setItem("rr_username",username);
+ localStorage.setItem("rr_friends",JSON.stringify(friends));
+ localStorage.setItem("rr_requests",JSON.stringify(requests));
+}
+
+function changeUsername(){
+ const name=document.getElementById("newUsername").value.trim();
+ if(name.length<3||name.length>16){alert("Username must be 3–16 characters.");return;}
+ if(!/^[a-zA-Z0-9_]+$/.test(name)){alert("Use only letters, numbers, and underscores.");return;}
+ username=name;
+ saveSocial();
+ document.getElementById("newUsername").value="";
+ renderFriends();
+ alert("Username changed to "+username);
+}
+
+function sendFriendRequest(){
+ const name=document.getElementById("friendUsername").value.trim();
+ if(!name){alert("Enter a username.");return;}
+ if(name.toLowerCase()===username.toLowerCase()){alert("You cannot add yourself.");return;}
+ if(friends.some(f=>f.toLowerCase()===name.toLowerCase())){alert("Already your friend.");return;}
+ requests.push(name);
+ saveSocial();
+ document.getElementById("friendUsername").value="";
+ renderFriends();
+ alert("Request added to this local demo.");
+}
+
+function acceptRequest(name){
+ if(!friends.includes(name))friends.push(name);
+ requests=requests.filter(f=>f!==name);
+ saveSocial();
+ renderFriends();
+}
+
+function removeFriend(name){
+ friends=friends.filter(f=>f!==name);
+ saveSocial();
+ renderFriends();
+}
+
+function renderFriends(){
+ document.getElementById("currentUsername").textContent=username;
+ document.getElementById("friendList").innerHTML=friends.length
+ ?friends.map(f=>"<p>"+escapeHTML(f)+" <button class='smallbtn' onclick=\"removeFriend('"+escapeJS(f)+"')\">REMOVE</button></p>").join("")
+ :"<p class='muted'>No friends added yet.</p>";
+ document.getElementById("requestList").innerHTML=requests.length
+ ?requests.map(f=>"<p>"+escapeHTML(f)+" <button class='smallbtn' onclick=\"acceptRequest('"+escapeJS(f)+"')\">ACCEPT</button></p>").join("")
+ :"<p class='muted'>No friend requests.</p>";
+}
+
+function inviteByText(){
+ const message=encodeURIComponent("Join me in THE RED ROOM! Let's play.");
+ window.location.href="sms:?body="+message;
+}
+
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,char=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[char]));
+}
+
+function escapeJS(value){
+ return String(value).replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+}
+
+/* LOAD SAVED SETTING */
+renderFriends();
+updatePrivacy();
+document.getElementById("announcementNameSetting").value=announcementName;
+</script>
+</body>
+</html>
